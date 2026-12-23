@@ -42,6 +42,72 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    // ── Medición de los puntos de contacto ──
+    // Entrega el evento a la herramienta de analítica que esté puesta en la página
+    // (GA4, Plausible o Umami). Mientras no haya ninguna no hace nada: no se manda
+    // información a ningún lado y la página funciona igual.
+    const rastrear = (evento, datos = {}) => {
+        try {
+            if (typeof window.gtag === 'function') window.gtag('event', evento, datos);
+            if (typeof window.plausible === 'function') window.plausible(evento, { props: datos });
+            if (window.umami && typeof window.umami.track === 'function') window.umami.track(evento, datos);
+        } catch (e) { /* medir nunca debe romper la página */ }
+    };
+    // Disponible para los scripts sueltos de contacto.html y portafolio.html
+    window.rastrear = rastrear;
+
+    const paginaActual = location.pathname === '/' || location.pathname.endsWith('/index.html')
+        ? 'inicio'
+        : location.pathname.replace(/^\//, '').replace(/\.html$/, '');
+
+    // Un solo listener para todos los enlaces de contacto. Va sobre el documento
+    // para que también cuente los que aparecen después, como el WhatsApp que se
+    // muestra al enviar el formulario.
+    document.addEventListener('click', (evento) => {
+        const enlace = evento.target.closest('a[href]');
+        if (!enlace) return;
+        const destino = enlace.getAttribute('href') || '';
+
+        if (destino.includes('wa.me')) {
+            rastrear('whatsapp_clic', {
+                desde: paginaActual,
+                ubicacion: enlace.classList.contains('whatsapp-animated') ? 'boton_flotante' : 'enlace_en_texto'
+            });
+        } else if (destino.includes('/brochure/')) {
+            rastrear('brochure_descarga', { desde: paginaActual });
+        } else if (destino.startsWith('mailto:')) {
+            rastrear('correo_clic', { desde: paginaActual });
+        }
+    });
+
+    // Calculadora de ROI: se registra una sola vez por visita, no en cada movimiento
+    const roiFormMedicion = document.getElementById('roi-form');
+    if (roiFormMedicion) {
+        let yaRegistrada = false;
+        roiFormMedicion.addEventListener('input', () => {
+            if (yaRegistrada) return;
+            yaRegistrada = true;
+            rastrear('calculadora_usada', { desde: paginaActual });
+        });
+
+        // Al irse a contacto desde la calculadora, guarda con qué números se fue:
+        // dice qué tan grande es el problema del visitante antes de que escriba.
+        const roiCtaMedicion = document.getElementById('roi-cta');
+        if (roiCtaMedicion) {
+            roiCtaMedicion.addEventListener('click', () => {
+                const valor = (id) => {
+                    const n = Number(document.getElementById(id)?.value);
+                    return Number.isFinite(n) ? n : null;
+                };
+                rastrear('calculadora_cta', {
+                    personas: valor('roi-personas'),
+                    horas_mes: valor('roi-horas'),
+                    costo_hora: valor('roi-costo')
+                });
+            });
+        }
+    }
+
     // ── Mobile Menu ──
     const menuBtn = document.getElementById('menu-btn');
     const mobileMenu = document.getElementById('mobile-menu');

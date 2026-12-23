@@ -235,6 +235,7 @@
                     });
 
                     if (response.ok) {
+                        window.rastrear?.('formulario_enviado');
                         // Success
                         form.innerHTML = `
                             <div class="text-center py-12">
